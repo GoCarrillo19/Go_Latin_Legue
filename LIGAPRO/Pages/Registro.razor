@@ -1,0 +1,132 @@
+﻿@page "/registro"
+@layout Layout.EmptyLayout
+@using System.ComponentModel.DataAnnotations
+@inject LIGAPRO.Services.AuthService AuthService
+@inject NavigationManager NavigationManager
+
+<div class="login-background">
+    <div class="login-card">
+        <div class="card-body p-4 p-md-5">
+
+            <h3 class="fw-bold text-center mb-4">Crear Cuenta</h3>
+            <p class="text-white-50 text-center mb-4">Ingresa tus datos para registrarte</p>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger text-center" role="alert">
+                    @errorMessage
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success text-center" role="alert">
+                    @successMessage
+                </div>
+            }
+
+            <EditForm Model="@registerModel" OnValidSubmit="@HandleRegistration">
+                <DataAnnotationsValidator />
+
+                <!-- Campo de Nombre de Usuario -->
+                <div class="form-floating mb-3">
+                    <InputText id="displayName" class="form-control" @bind-Value="registerModel.DisplayName" placeholder="Tu nombre" />
+                    <label for="displayName">Nombre de Usuario</label>
+                    <ValidationMessage For="@(() => registerModel.DisplayName)" class="text-danger-custom" />
+                </div>
+
+                <!-- Campo de Correo -->
+                <div class="form-floating mb-3">
+                    <InputText id="email" type="email" class="form-control" @bind-Value="registerModel.Email" placeholder="correo@ejemplo.com" />
+                    <label for="email">Correo Electrónico</label>
+                    <ValidationMessage For="@(() => registerModel.Email)" class="text-danger-custom" />
+                </div>
+
+                <!-- Campo de Contraseña -->
+                <div class="form-floating mb-3">
+                    <InputText id="password" type="password" class="form-control" @bind-Value="registerModel.Password" placeholder="Contraseña" />
+                    <label for="password">Contraseña</label>
+                    <ValidationMessage For="@(() => registerModel.Password)" class="text-danger-custom" />
+                </div>
+
+                <!-- Campo de Confirmar Contraseña -->
+                <div class="form-floating mb-3">
+                    <InputText id="confirmPassword" type="password" class="form-control" @bind-Value="registerModel.ConfirmPassword" placeholder="Confirmar contraseña" />
+                    <label for="confirmPassword">Confirmar Contraseña</label>
+                    <ValidationMessage For="@(() => registerModel.ConfirmPassword)" class="text-danger-custom" />
+                </div>
+
+                <!-- Botón de Registro -->
+                <div class="d-grid mb-3">
+                    <button type="submit" class="btn btn-custom-primary btn-lg fw-bold">Registrarse</button>
+                </div>
+
+                <!-- Separador -->
+                <div class="d-flex align-items-center my-3">
+                    <hr class="flex-grow-1" style="border-color: rgba(255,255,255,0.2);">
+                </div>
+
+                <!-- Enlace a Login -->
+                <div class="text-center mt-2">
+                    <p class="mb-0 text-white-50">
+                        ¿Ya tienes una cuenta?
+                        <a href="/" class="link-custom-primary">Inicia sesión aquí</a>
+                    </p>
+                </div>
+
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RegisterModel registerModel = new();
+    private string? errorMessage;
+    private string? successMessage;
+
+    // Modelo de datos para el formulario de registro
+    public class RegisterModel
+    {
+        [Required(ErrorMessage = "El nombre de usuario es obligatorio.")]
+        [MinLength(3, ErrorMessage = "El nombre debe tener al menos 3 caracteres.")]
+        public string DisplayName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "El correo es obligatorio.")]
+        [EmailAddress(ErrorMessage = "El formato del correo no es válido.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "La contraseña es obligatoria.")]
+        [MinLength(6, ErrorMessage = "La contraseña debe tener al menos 6 caracteres.")]
+        public string Password { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Debes confirmar la contraseña.")]
+        [Compare("Password", ErrorMessage = "Las contraseñas no coinciden.")]
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+
+    private async Task HandleRegistration()
+    {
+        errorMessage = null;
+        successMessage = null;
+        try
+        {
+            bool success = await AuthService.RegisterAsync(registerModel.Email, registerModel.Password, registerModel.DisplayName);
+
+            if (success)
+            {
+                // Éxito, mostrar mensaje y redirigir al login
+                successMessage = "¡Registro exitoso! Redirigiendo al login...";
+                await Task.Delay(2000); // Espera 2 segundos para que el usuario lea
+                NavigationManager.NavigateTo("/"); // Redirige a la página de login
+            }
+            else
+            {
+                errorMessage = "Este correo electrónico ya está en uso. Por favor, intenta con otro.";
+            }
+        }
+        catch (Exception ex)
+        {
+            // Loggear el error (ex.ToString())
+            errorMessage = "Ocurrió un error inesperado durante el registro.";
+        }
+    }
+}

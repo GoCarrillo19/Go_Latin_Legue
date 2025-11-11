@@ -1,0 +1,87 @@
+﻿@page "/"
+@layout Layout.EmptyLayout
+@inject NavigationManager NavigationManager
+@using Microsoft.AspNetCore.WebUtilities
+
+<div class="login-background">
+
+	<div class="login-content-wrapper">
+
+		<div class="login-art-panel">
+			<h2 class="logo-text">LIGAPRO</h2>
+			<div class="art-content">
+				<h1 class="art-title"></h1>
+				<br />
+				<br />
+				<br />
+				<br />
+				<br />
+				<br />
+				<br />
+				<p class="art-subtitle">
+					Crea y administra tus propios torneos para FC 26.
+				</p>
+			</div>
+			<div></div>
+		</div>
+
+		<div class="login-form-panel">
+
+			<h3 class="form-title">Iniciar Sesión</h3>
+
+			@if (!string.IsNullOrEmpty(errorMessage))
+			{
+				<div class="alert alert-danger text-center" role="alert">
+					@errorMessage
+				</div>
+			}
+
+			<form method="post" action="/login">
+				<div class="mb-3">
+					<input id="email" type="email" class="form-control" name="Email" placeholder="Correo Electrónico" required />
+				</div>
+
+				<div class="mb-4">
+					<input id="password" type="password" class="form-control" name="Password" placeholder="Contraseña" required minlength="6" />
+				</div>
+				
+				<div class="d-flex justify-content-between align-items-center mb-4">
+					<a href="/recuperar-password" class="text-muted-custom">¿Olvidaste tu contraseña?</a>
+					<button type="submit" class="btn btn-custom-primary fw-bold">Entrar</button>
+				</div>
+				
+				<hr class="my-4" style="border-color: rgba(0,0,0,0.1);">
+
+				
+				<div class="text-center mt-4">
+					<p class="mb-0 text-muted-custom">
+						¿No tienes una cuenta?
+					<p>
+						<a href="/registro" class="link-custom-primary">Regístrate aquí</a>
+					</p>
+					</p>
+				</div>
+			</form>
+
+			
+			<footer class="login-footer">
+				Derechos reservados a GOCARRILLO©.
+			</footer>
+		</div>
+	</div>
+</div>
+
+@code {
+	private string? errorMessage;
+
+	protected override void OnInitialized()
+	{
+		var uri = new Uri(NavigationManager.Uri);
+		var errorQuery = QueryHelpers.ParseQuery(uri.Query).TryGetValue("error", out var error);
+
+		if (errorQuery)
+		{
+			errorMessage = "Correo o contraseña incorrectos.";
+		}
+	}
+}

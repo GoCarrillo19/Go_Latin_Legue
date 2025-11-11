@@ -1,0 +1,114 @@
+﻿@page "/adminpanel"
+@attribute [Authorize(Roles = "Admin")]
+
+@using LIGAPRO.Data
+@using LIGAPRO.Data.LIGAPRO.Data
+@inject LIGAPRO.Services.AuthService AuthService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Panel de Administración</PageTitle>
+
+<h1 class="mb-4">Panel de Administración</h1>
+
+@if (allUsers == null)
+{
+    <p><em>Cargando usuarios...</em></p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover table-dark" style="--bs-table-bg: #1a1a2e; --bs-table-hover-bg: #2a2a3e;">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Correo Electrónico</th>
+                    <th>Nombre de Usuario</th>
+                    <th>Rol Actual</th>
+                    <th style="width: 200px;">Cambiar Rol</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in allUsers)
+                {
+                    <tr>
+                        <td>@user.Id</td>
+                        <td>@user.Email</td>
+                        <td>@user.DisplayName</td>
+                        <td>
+                            <span class="badge @GetRoleBadgeClass(user.Role)">
+                                @user.Role
+                            </span>
+                        </td>
+                        <td>
+                            @if (user.Role == "Admin")
+                            {
+                                <span class="text-muted fst-italic">(No se puede cambiar)</span>
+                            }
+                            else
+                            {
+                                <!--
+                                    Este <select> llama a HandleRoleChange cada vez que el valor cambia.
+                                    Usamos 'value' para establecer el valor seleccionado por defecto.
+                                -->
+                                <select class="form-select"
+                                        value="@user.Role"
+                                        @onchange="(e) => HandleRoleChange(user.Id, e.Value.ToString())">
+                                    <option value="Usuario">Usuario</option>
+                                    <option value="Capitan">Capitán</option>
+                                </select>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<User> allUsers = new List<User>();
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Carga todos los usuarios al iniciar la página
+        allUsers = await AuthService.GetAllUsersAsync();
+    }
+
+    private async Task HandleRoleChange(int userId, string newRole)
+    {
+        errorMessage = null;
+        if (string.IsNullOrEmpty(newRole)) return;
+
+        bool success = await AuthService.UpdateUserRoleAsync(userId, newRole);
+
+        if (success)
+        {
+            // Actualiza la lista localmente para que el UI sea instantáneo
+            var userToUpdate = allUsers.FirstOrDefault(u => u.Id == userId);
+            if (userToUpdate != null)
+            {
+                userToUpdate.Role = newRole;
+            }
+        }
+        else
+        {
+            errorMessage = "No se pudo actualizar el rol. (Quizás intentaste cambiar un Admin?)";
+            // Opcional: Recargar la lista para revertir el <select>
+            // allUsers = await AuthService.GetAllUsersAsync();
+        }
+
+        StateHasChanged(); // Refresca el UI
+    }
+
+    private string GetRoleBadgeClass(string role)
+    {
+        return role switch
+        {
+            "Admin" => "text-bg-danger",
+            "Capitan" => "text-bg-primary",
+            "Usuario" => "text-bg-secondary",
+            _ => "text-bg-light"
+        };
+    }
+}

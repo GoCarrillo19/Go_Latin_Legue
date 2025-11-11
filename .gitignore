@@ -1,0 +1,25 @@
+# Archivo gitignore generado para ignorar secretos y archivos de compilación de .NET
+
+# --- ¡¡¡SECRETO MÁS IMPORTANTE!!! ---
+# Este archivo (appsettings.json) contiene tu contraseña de la base de datos.
+# ¡NUNCA LO SUBAS A GITHUB!
+appsettings.json
+
+# Archivos de configuración local (pueden tener secretos)
+*.user.config
+# Archivo de configuración local de .NET con prefijo (ej: appsettings.Development.json)
+appsettings.*.json
+
+# Carpetas de compilación de Visual Studio
+# (Estos archivos se generan automáticamente y no deben subirse)
+[Bb]in/
+[Oo]bj/
+# Directorio de archivos de soluciones de Visual Studio (oculto)
+.vs/
+
+# Archivos de caché
+*.cache
+
+# Otros archivos a ignorar
+*.db
+*.log

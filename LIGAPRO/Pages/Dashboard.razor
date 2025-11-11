@@ -1,0 +1,23 @@
+﻿@page "/dashboard"
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+
+<h1>¡Bienvenido a tu Dashboard!</h1>
+<p>Esta página solo puede ser vista por usuarios que han iniciado sesión.</p>
+
+<p>
+    Usando <code>AuthorizeView</code>, podemos ver tus "Claims" (datos de sesión):
+</p>
+
+<AuthorizeView>
+    <Authorized>
+        <ul>
+            <li><strong>ID de Usuario:</strong> @context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value</li>
+            <li><strong>Email:</strong> @context.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value</li>
+            <li><strong>Nombre:</strong> @context.User.Identity?.Name</li>
+        </ul>
+    </Authorized>
+    <NotAuthorized>
+        <p>No deberías poder ver esto...</p>
+    </NotAuthorized>
+</AuthorizeView>

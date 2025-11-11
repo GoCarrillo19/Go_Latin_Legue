@@ -1,0 +1,359 @@
+﻿@page "/ver-torneo/{TournamentId:int}"
+@attribute [Authorize(Roles = "Admin, Capitan")]
+
+@using LIGAPRO.Data
+@inject LIGAPRO.Services.TournamentService TournamentService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Ver Torneo: @(tournament?.Name ?? "...")</PageTitle>
+
+@if (tournament == null)
+{
+    if (isLoading)
+    {
+        <p><em>Cargando torneo...</em></p>
+    }
+    else
+    {
+        <div class="alert alert-danger">Error: Torneo no encontrado.</div>
+    }
+}
+else
+{
+    <!-- Columna de Partidos y Resultados -->
+    <div class="container-fluid py-4">
+        <h1 class="text-white mb-3">@tournament.Name</h1>
+        <h3 class="text-white-50 mb-4">Fase Actual: @tournament.CurrentStage</h3>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        <!-- VISTA DE FASE DE GRUPOS -->
+        @if (tournament.CurrentStage == "Groups")
+        {
+            @foreach (var group in GetGroups())
+            {
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-dark text-white d-flex justify-content-between">
+                        <h5 class="mb-0"><i class="bi bi-card-list me-2"></i> Partidos - @group.GroupName</h5>
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var match in GetMatchesForGroup(group.GroupName))
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span class="fw-bold text-end" style="width: 40%;">@match.TeamA.Name <i class="bi bi-joystick text-primary ms-2"></i></span>
+                                <span class="d-flex align-items-center" style="width: 20%;">
+                                    <input type="number" class="form-control form-control-sm text-center mx-1" min="0" value="@match.ScoreA"
+                                           @onchange="(e) => HandleScoreChange(match.Id, 'A'.ToString(), e.Value.ToString())" />
+                                    <span>-</span>
+                                    <input type="number" class="form-control form-control-sm text-center mx-1" min="0" value="@match.ScoreB"
+                                           @onchange="(e) => HandleScoreChange(match.Id, 'B'.ToString(), e.Value.ToString())" />
+                                </span>
+                                <span class="fw-bold text-start" style="width: 40%;"><i class="bi bi-joystick text-danger me-2"></i> @match.TeamB.Name</span>
+                            </li>
+                        }
+                    </ul>
+                    <!-- Tabla de Posiciones del Grupo -->
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-dark table-sm mb-0">
+                            <thead>
+                                <tr><th>Equipo</th><th>Pts</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in GetStandingsForGroup(group.GroupName).OrderByDescending(s => s.Pts).ThenByDescending(s => s.DG).ThenByDescending(s => s.GF))
+                                {
+                                    <tr><td>@s.TeamName</td><td class="fw-bold">@s.Pts</td><td>@s.PJ</td><td>@s.G</td><td>@s.E</td><td>@s.P</td><td>@s.GF</td><td>@s.GC</td><td>@s.DG</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            <!-- Botón para generar eliminatorias -->
+            @if (AllGroupMatchesPlayed())
+            {
+                <div class="d-grid">
+                    <button class="btn btn-success btn-lg" @onclick="StartKnockoutStage" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm"> Generando...</span>
+
+                        }
+                        else
+                        {
+                            <i class="bi bi-diagram-3-fill me-2">¡Generar Eliminatorias!</i>
+
+                        }
+                    </button>
+                </div>
+            }
+        }
+
+        <!-- VISTA DE ELIMINATORIAS -->
+        @if (tournament.CurrentStage != "Groups" && tournament.CurrentStage != "Config" && tournament.CurrentStage != "Finished")
+        {
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <h5 class="mb-0"><i class="bi bi-diagram-2-fill me-2"></i> Partidos - @tournament.CurrentStage</h5>
+                </div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var match in tournament.Matches.Where(m => m.Phase == tournament.CurrentStage))
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span class="fw-bold text-end" style="width: 40%;">@match.TeamA.Name <i class="bi bi-joystick text-primary ms-2"></i></span>
+                            <span class="d-flex align-items-center" style="width: 20%;">
+                                <input type="number" class="form-control form-control-sm text-center mx-1" min="0" value="@match.ScoreA"
+                                       @onchange="(e) => HandleScoreChange(match.Id, 'A'.ToString(), e.Value.ToString())" />
+                                <span>-</span>
+                                <input type="number" class="form-control form-control-sm text-center mx-1" min="0" value="@match.ScoreB"
+                                       @onchange="(e) => HandleScoreChange(match.Id, 'B'.ToString(), e.Value.ToString())" />
+                            </span>
+                            <span class="fw-bold text-start" style="width: 40%;"><i class="bi bi-joystick text-danger me-2"></i> @match.TeamB.Name</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <!-- Botón para SIGUIENTE RONDA (re-sorteo) -->
+            @if (AllKnockoutMatchesPlayed())
+            {
+                <div class="d-grid mt-4">
+                    <button class="btn btn-success btn-lg" @onclick="GenerateNextRound" disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm">Sorteando...</span>
+
+                        }
+                        else
+                        {
+                            <i class="bi bi-shuffle me-2"> Sortear y Generar Siguiente Ronda</i>
+
+                        }
+                    </button>
+                </div>
+            }
+        }
+
+        <!-- VISTA FINALIZADO (¡¡¡TARJETA v3 CON TU IMAGEN!!!) -->
+        @if (tournament.CurrentStage == "Finished")
+        {
+            var final = tournament.Matches.FirstOrDefault(m => m.Phase == "Final");
+            if (final != null && final.IsComplete)
+            {
+                var winner = (final.ScoreA > final.ScoreB) ? final.TeamA.Name : final.TeamB.Name;
+                <div class="champion-card-v3 text-center">
+                    <div style="position: relative; display: inline-block;">
+                        <img src="/images/campeon_bg.png" class="img-fluid" alt="Trofeo de Campeón" />
+                        <div class="champion-name-overlay">
+                            @winner
+                        </div>
+                        <div class="tournament-name-overlay">
+                            @tournament.Name
+                        </div>
+
+
+                    </div>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int TournamentId { get; set; }
+
+    private Tournament? tournament;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private string? successMessage;
+
+    // Diccionario en memoria para las tablas de posiciones
+    private Dictionary<string, List<Standing>> groupStandings = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTournament();
+    }
+
+    private async Task LoadTournament()
+    {
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+        tournament = await TournamentService.GetTournamentDetailsAsync(TournamentId);
+        if (tournament != null && tournament.CurrentStage == "Groups")
+        {
+            CalculateAllStandings();
+        }
+        isLoading = false;
+    }
+
+    // --- Métodos de ayuda para la UI ---
+
+    private IEnumerable<Team> GetGroups()
+    {
+        return tournament.Teams
+            .Where(t => !string.IsNullOrEmpty(t.GroupName))
+            .GroupBy(t => t.GroupName)
+            .Select(g => g.First()); // Solo para obtener los nombres de grupo
+    }
+
+    private IEnumerable<Match> GetMatchesForGroup(string groupName)
+    {
+        return tournament.Matches
+            .Where(m => m.Phase == groupName)
+            .OrderBy(m => m.Id);
+    }
+
+    private List<Standing> GetStandingsForGroup(string groupName)
+    {
+        return groupStandings.TryGetValue(groupName, out var standings) ? standings : new List<Standing>();
+    }
+
+    private bool AllGroupMatchesPlayed()
+    {
+        if (tournament == null) return false;
+        // ¡¡¡CORRECCIÓN!!! m.GroupName no existe, se usa m.Phase
+        return tournament.Matches
+            .Where(m => m.Phase.StartsWith("Grupo"))
+            .All(m => m.IsComplete);
+    }
+
+    private bool AllKnockoutMatchesPlayed()
+    {
+        if (tournament == null) return false;
+        return tournament.Matches
+            .Where(m => m.Phase == tournament.CurrentStage)
+            .All(m => m.IsComplete);
+    }
+
+    // --- Lógica de Cálculo de Tablas (¡Ahora en la vista!) ---
+
+    private class Standing
+    {
+        public int TeamId { get; set; }
+        public string TeamName { get; set; } = string.Empty;
+        public int Pts { get; set; } = 0; public int PJ { get; set; } = 0;
+        public int G { get; set; } = 0; public int E { get; set; } = 0; public int P { get; set; } = 0;
+        public int GF { get; set; } = 0; public int GC { get; set; } = 0;
+        public int DG => GF - GC;
+    }
+
+    private void CalculateAllStandings()
+    {
+        groupStandings.Clear();
+        if (tournament == null) return;
+
+        foreach (var group in GetGroups())
+        {
+            var groupName = group.GroupName;
+            var teamsInGroup = tournament.Teams.Where(t => t.GroupName == groupName).ToList();
+            var matchesInGroup = tournament.Matches.Where(m => m.Phase == groupName).ToList();
+
+            // 1. Inicializar
+            var standings = teamsInGroup.Select(t => new Standing { TeamId = t.Id, TeamName = t.Name }).ToList();
+
+            // 2. Recalcular
+            foreach (var match in matchesInGroup.Where(m => m.IsComplete))
+            {
+                var standingA = standings.First(s => s.TeamId == match.TeamA_Id);
+                var standingB = standings.First(s => s.TeamId == match.TeamB_Id);
+                int scoreA = match.ScoreA.Value;
+                int scoreB = match.ScoreB.Value;
+
+                standingA.PJ++; standingB.PJ++;
+                standingA.GF += scoreA; standingB.GF += scoreB;
+                standingA.GC += scoreB; standingB.GC += scoreA;
+
+                if (scoreA > scoreB) { standingA.G++; standingA.Pts += 3; standingB.P++; }
+                else if (scoreB > scoreA) { standingB.G++; standingB.Pts += 3; standingA.P++; }
+                else { standingA.E++; standingB.E++; standingA.Pts += 1; standingB.Pts += 1; }
+            }
+            groupStandings[groupName] = standings;
+        }
+    }
+
+    // --- Métodos de Interacción (Llaman al Servicio) ---
+
+    private async Task HandleScoreChange(int matchId, string team, string value)
+    {
+        errorMessage = null;
+        successMessage = null;
+
+        // 1. Encontrar el partido en la lista local para actualizar el valor del input
+        var match = tournament.Matches.FirstOrDefault(m => m.Id == matchId);
+        if (match == null) return;
+
+        if (int.TryParse(value, out int score) && score >= 0)
+        {
+            if (team == "A") match.ScoreA = score;
+            else match.ScoreB = score;
+        }
+        else
+        {
+            if (team == "A") match.ScoreA = null;
+            else match.ScoreB = null;
+        }
+
+        match.IsComplete = match.ScoreA.HasValue && match.ScoreB.HasValue;
+
+        // 2. Guardar en la base de datos
+        var (success, error) = await TournamentService.UpdateMatchScoreAsync(matchId, match.ScoreA, match.ScoreB);
+        if (!success)
+        {
+            errorMessage = error;
+        }
+        else
+        {
+            // 3. Si se guardó y es fase de grupos, recalcular la tabla
+            if (tournament.CurrentStage == "Groups")
+            {
+                CalculateAllStandings();
+            }
+            StateHasChanged(); // Refrescar la UI
+        }
+    }
+
+    private async Task StartKnockoutStage()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+        var (success, error) = await TournamentService.StartKnockoutStageAsync(TournamentId);
+        if (success)
+        {
+            await LoadTournament(); // Recargar toda la info del torneo
+            successMessage = "¡Fase de eliminatorias generada con éxito!";
+        }
+        else
+        {
+            errorMessage = error;
+        }
+        isSubmitting = false;
+    }
+
+    private async Task GenerateNextRound()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+        var (success, error) = await TournamentService.GenerateNextKnockoutRoundAsync(TournamentId);
+        if (success)
+        {
+            await LoadTournament(); // Recargar
+            successMessage = "¡Siguiente ronda generada con éxito!";
+        }
+        else
+        {
+            errorMessage = error;
+        }
+        isSubmitting = false;
+    }
+}

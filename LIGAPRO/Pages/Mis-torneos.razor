@@ -1,0 +1,314 @@
+﻿@page "/mis-torneos"
+@attribute [Authorize(Roles = "Admin, Capitan")]
+
+@using LIGAPRO.Data
+@inject LIGAPRO.Services.TournamentService TournamentService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Mis Torneos</PageTitle>
+
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="text-white">Historial de Torneos</h1>
+        <a href="/crear-torneo" class="btn btn-primary">
+            <i class="bi bi-plus-circle-fill me-2"></i> Crear Nuevo Torneo
+        </a>
+    </div>
+
+    @if (misTorneos == null)
+    {
+        <p class="text-white-50"><em>Cargando historial de torneos...</em></p>
+    }
+    else if (!misTorneos.Any())
+    {
+        <div class="alert alert-info text-center">
+            <h4 class="alert-heading">No has creado ningún torneo</h4>
+            <p>¡Haz clic en "Crear Nuevo Torneo" para empezar!</p>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var torneo in misTorneos)
+            {
+                <div class="col-lg-4 col-md-6 mb-4">
+                    <div class="card h-100 shadow-sm" style="background-color: #1a1a2e; border: 1px solid #3a3a5a;">
+                        <div class="card-body d-flex flex-column">
+                            <h5 class="card-title text-white">@torneo.Name</h5>
+                            <p class="card-text text-white-50 small">
+                                Creado: @torneo.DateCreated.ToString("dd/MM/yyyy")
+                            </p>
+
+                            <div class="mt-2">
+                                <span class="badge @GetStatusBadgeClass(torneo.CurrentStage)">
+                                    @GetStatusText(torneo.CurrentStage)
+                                </span>
+                                <span class="badge text-bg-info ms-2">
+                                    @torneo.TournamentType
+                                </span>
+                            </div>
+
+                            <div class="mt-auto pt-3 d-grid gap-2">
+                                <!-- ¡¡¡BOTÓN MODIFICADO!!! -->
+                                <!-- Ya no es un <a>, es un <button> que llama a ShowTournamentHistory -->
+                                <button class="btn btn-outline-primary w-100" @onclick="() => ShowTournamentHistory(torneo)">
+                                    <i class="bi bi-list-task me-2"></i> Ver Historial de Partidos
+                                </button>
+
+                                <!-- Botón adicional para ir a la página de "administración" -->
+                                <a href="/ver-torneo/@torneo.Id" class="btn btn-outline-secondary w-100">
+                                    <i class="bi bi-pencil-fill me-2"></i> Administrar / Registrar
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+
+<!-- ¡¡¡NUEVO MODAL AÑADIDO!!! -->
+@if (isModalVisible)
+{
+    <!-- Fondo oscuro del modal -->
+    <div class="modal-backdrop fade show"></div>
+
+    <!-- Contenido del Modal -->
+    <div class="modal fade show" tabindex="-1" style="display: block;">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content" style="background-color: #1a1a2e; border: 1px solid #3a3a5a; color: white;">
+                <div class="modal-header" style="border-bottom-color: #3a3a5a;">
+                    <h5 class="modal-title">Historial: @(selectedTournament?.Name ?? "...")</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    @if (isLoadingModal)
+                    {
+                        <div class="text-center">
+                            <div class="spinner-border" role="status">
+                                <span class="visually-hidden">Cargando...</span>
+                            </div>
+                            <p class="mt-2">Cargando historial completo...</p>
+                        </div>
+                    }
+                    else if (selectedTournament != null)
+                    {
+                        <!-- ¡¡¡NUEVA TABLA GENERAL AÑADIDA!!! -->
+                        @if (selectedTournament.TournamentType == "Grupos" && generalStandings.Any())
+                        {
+                            <h5 class="text-success mt-1 mb-2">Tabla General (Fase de Grupos)</h5>
+                            <div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+                                <table class="table table-sm table-dark table-striped table-hover mb-3">
+                                    <thead class="sticky-top" style="background-color: #1a1a2e;">
+                                        <tr>
+                                            <th>Equipo</th>
+                                            <th>Pts</th>
+                                            <th>PJ</th>
+                                            <th>G</th>
+                                            <th>E</th>
+                                            <th>P</th>
+                                            <th>GF</th>
+                                            <th>GC</th>
+                                            <th>DG</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var s in generalStandings.OrderByDescending(s => s.Pts).ThenByDescending(s => s.DG).ThenByDescending(s => s.GF))
+                                        {
+                                            <tr>
+                                                <td>@s.TeamName</td>
+                                                <td class="fw-bold">@s.Pts</td>
+                                                <td>@s.PJ</td>
+                                                <td>@s.G</td>
+                                                <td>@s.E</td>
+                                                <td>@s.P</td>
+                                                <td>@s.GF</td>
+                                                <td>@s.GC</td>
+                                                <td>@s.DG</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        <!-- FIN DE LA TABLA GENERAL -->
+                        <!-- Historial de Partidos Agrupados por Fase -->
+                        @foreach (var phaseGroup in selectedTournament.Matches
+                                        .OrderBy(m => GetPhaseOrder(m.Phase)) // Ordena las fases (Grupos, Octavos, Cuartos...)
+                                        .GroupBy(m => m.Phase))
+                        {
+                            <h5 class="text-primary mt-3 mb-2" style="border-bottom: 2px solid #3a3a5a; padding-bottom: 5px;">
+                                @phaseGroup.Key
+                            </h5>
+                            <ul class="list-group list-group-flush">
+                                @foreach (var match in phaseGroup.OrderBy(m => m.Id))
+                                {
+                                    <li class="list-group-item d-flex justify-content-between align-items-center" style="background: none; border-color: rgba(255,255,255,0.1);">
+                                        <span class="text-white-50 text-end" style="width: 40%;">@match.TeamA.Name</span>
+
+                                        @if (match.IsComplete)
+                                        {
+                                            <span class="badge bg-light text-dark fs-6">@match.ScoreA - @match.ScoreB</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Pendiente</span>
+                                        }
+
+                                        <span class="text-white-50 text-start" style="width: 40%;">@match.TeamB.Name</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+                </div>
+                <div class="modal-footer" style="border-top-color: #3a3a5a;">
+                    <a href="/ver-torneo/@selectedTournament?.Id" class="btn btn-primary">Administrar Torneo</a>
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+@code {
+    private List<Tournament> misTorneos = new List<Tournament>();
+
+    // --- ¡¡¡NUEVAS VARIABLES PARA EL MODAL!!! ---
+    private bool isModalVisible = false;
+    private bool isLoadingModal = false;
+    private Tournament? selectedTournament; // Almacenará el torneo con todos sus detalles
+
+    // --- ¡¡¡NUEVA LISTA PARA LA TABLA GENERAL!!! ---
+    private List<Standing> generalStandings = new List<Standing>();
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        // El servicio ya tiene un método para obtener solo los torneos del usuario actual
+        // Esta lista NO incluye los partidos para que la carga sea rápida
+        misTorneos = await TournamentService.GetMyTournamentsAsync();
+    }
+
+    // --- ¡¡¡NUEVOS MÉTODOS PARA EL MODAL!!! ---
+
+    private async Task ShowTournamentHistory(Tournament torneo)
+    {
+        isModalVisible = true;
+        isLoadingModal = true;
+        selectedTournament = null; // Limpia el torneo anterior
+        generalStandings.Clear(); // --- ¡¡¡NUEVO!!! Limpia la tabla general
+
+        // Llama al servicio para obtener los detalles COMPLETOS (partidos y equipos)
+        // del torneo que se seleccionó
+        selectedTournament = await TournamentService.GetTournamentDetailsAsync(torneo.Id);
+
+        // --- ¡¡¡NUEVO!!! ---
+        // Una vez cargado el torneo, calcula la tabla general
+        CalculateGeneralStandings();
+
+        isLoadingModal = false;
+        StateHasChanged(); // Refresca la UI para mostrar los datos cargados
+    }
+
+    private void CloseModal()
+    {
+        isModalVisible = false;
+        selectedTournament = null;
+        generalStandings.Clear(); // --- ¡¡¡NUEVO!!! Limpia la tabla
+    }
+
+    // Método de ayuda para ordenar las fases correctamente en el modal
+    private int GetPhaseOrder(string phase)
+    {
+        // ... (código existente sin cambios) ...
+        if (phase.StartsWith("Grupo")) return 1;
+        if (phase.StartsWith("Dieci")) return 2;
+        if (phase.StartsWith("Octavos")) return 3;
+        if (phase.StartsWith("Cuartos")) return 4;
+        if (phase.StartsWith("Semifinal")) return 5;
+        if (phase == "Final") return 6;
+        return 99; // Fases desconocidas al final
+    }
+
+    // --- (Métodos existentes sin cambios) ---
+
+    private string GetStatusBadgeClass(string stage)
+    {
+        // ... (código existente sin cambios) ...
+        return stage switch
+        {
+            "Finished" => "text-bg-success",
+            "Groups" => "text-bg-warning",
+            "Knockout" => "text-bg-danger",
+            _ => "text-bg-secondary"
+        };
+    }
+
+    private string GetStatusText(string stage)
+    {
+        // ... (código existente sin cambios) ...
+        return stage switch
+        {
+            "Finished" => "Finalizado",
+            "Groups" => "En Fase de Grupos",
+            "Knockout" => "En Eliminatorias",
+            _ => "En Configuración"
+        };
+    }
+
+    // --- ¡¡¡NUEVA CLASE DE AYUDA Y MÉTODO DE CÁLCULO!!! ---
+
+    /// <summary>
+    /// Clase de ayuda para calcular tablas de posiciones
+    /// </summary>
+    private class Standing
+    {
+        public int TeamId { get; set; }
+        public string TeamName { get; set; } = string.Empty;
+        public int Pts { get; set; } = 0; public int PJ { get; set; } = 0;
+        public int G { get; set; } = 0; public int E { get; set; } = 0; public int P { get; set; } = 0;
+        public int GF { get; set; } = 0; public int GC { get; set; } = 0;
+        public int DG => GF - GC;
+    }
+
+    /// <summary>
+    /// Calcula la tabla de posiciones general de todos los grupos combinados.
+    /// </summary>
+    private void CalculateGeneralStandings()
+    {
+        generalStandings.Clear();
+        if (selectedTournament == null || selectedTournament.TournamentType != "Grupos") return;
+
+        // 1. Inicializar standings para todos los equipos
+        foreach (var team in selectedTournament.Teams)
+        {
+            generalStandings.Add(new Standing { TeamId = team.Id, TeamName = team.Name });
+        }
+
+        // 2. Obtener solo los partidos de la fase de grupos que ya se completaron
+        var groupMatches = selectedTournament.Matches
+            .Where(m => m.Phase.StartsWith("Grupo") && m.IsComplete);
+
+        // 3. Recalcular
+        foreach (var match in groupMatches)
+        {
+            // Usamos TeamA.Id y TeamB.Id (cargados por GetTournamentDetailsAsync)
+            var standingA = generalStandings.First(s => s.TeamId == match.TeamA.Id);
+            var standingB = generalStandings.First(s => s.TeamId == match.TeamB.Id);
+            int scoreA = match.ScoreA.Value;
+            int scoreB = match.ScoreB.Value;
+
+            standingA.PJ++; standingB.PJ++;
+            standingA.GF += scoreA; standingB.GF += scoreB;
+            standingA.GC += scoreB; standingB.GC += scoreA;
+
+            if (scoreA > scoreB) { standingA.G++; standingA.Pts += 3; standingB.P++; }
+            else if (scoreB > scoreA) { standingB.G++; standingB.Pts += 3; standingA.P++; }
+            else { standingA.E++; standingB.E++; standingA.Pts += 1; standingB.Pts += 1; }
+        }
+    }
+}

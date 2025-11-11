@@ -1,0 +1,24 @@
+﻿@inherits LayoutComponentBase
+
+<div class="page">
+    <!-- Menú lateral -->
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <!-- Contenido principal -->
+    <main>
+
+        <div class="top-row px-4">
+
+            <div class="ms-auto d-flex align-items-center">
+                <LoginDisplay />
+            </div>
+        </div>
+
+        <!-- Contenido de la página (ej. Dashboard, MisTorneos) -->
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>

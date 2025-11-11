@@ -1,0 +1,33 @@
+﻿<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">
+            <img src="/images/logo.png" alt="Logo LIGAPRO" />
+            @* <i class="bi bi-trophy-fill me-2" style="color: var(--color-secundario);"></i> *@
+            @* GO LATIN LEGUE *@
+        </a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+
+        <AuthorizeView Roles="Admin, Capitan">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="mis-torneos">
+                    <i class="bi bi-person-video3 me-3" style="font-size: 1.2rem;"></i> Mis Torneos
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+        <AuthorizeView Roles="Admin">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="adminpanel">
+                    <i class="bi bi-shield-shaded me-3" style="font-size: 1.2rem;"></i> Admin Panel
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+    </nav>
+</div>

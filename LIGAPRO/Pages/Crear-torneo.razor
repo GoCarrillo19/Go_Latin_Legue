@@ -1,0 +1,140 @@
+﻿@page "/crear-torneo"
+@attribute [Authorize(Roles = "Admin, Capitan")]
+
+@using System.ComponentModel.DataAnnotations
+@using LIGAPRO.Services
+@inject LIGAPRO.Services.TournamentService TournamentService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Crear Torneo</PageTitle>
+
+<div class="container-fluid py-4">
+    <div class="row justify-content-center">
+        <!-- Columna de Configuración del Torneo -->
+        <div class="col-lg-7 col-md-10">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-dark text-white">
+                    <h5 class="mb-0"><i class="bi bi-trophy-fill me-2"></i> Nuevo Torneo</h5>
+                </div>
+                <!-- Usamos EditForm para validación -->
+                <EditForm Model="@creationModel" OnValidSubmit="@HandleCreateTournament">
+                    <DataAnnotationsValidator />
+                    <div class="card-body">
+
+                        <div class="mb-3">
+                            <label for="tournamentName" class="form-label">Nombre del Torneo</label>
+                            <InputText id="tournamentName" class="form-control" @bind-Value="creationModel.TournamentName" placeholder="Ej: Liga de Verano FC 26" />
+                            <ValidationMessage For="@(() => creationModel.TournamentName)" class="text-danger" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Tipo de Torneo</label>
+                            <InputRadioGroup @bind-Value="creationModel.TournamentType">
+                                <div class="form-check">
+                                    <InputRadio id="typeGrupos" class="form-check-input" Value="@("Grupos")" />
+                                    <label for="typeGrupos" class="form-check-label">Fase de Grupos y Eliminatoria</label>
+                                </div>
+                                <div class="form-check">
+                                    <InputRadio id="typeEliminacion" class="form-check-input" Value="@("Eliminacion")" />
+                                    <label for="typeEliminacion" class="form-check-label">Eliminación Directa (Simple)</label>
+                                </div>
+                            </InputRadioGroup>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="teamNames" class="form-label">Nombre de los Equipos (uno por línea)</label>
+                            <InputTextArea id="teamNames" class="form-control" @bind-Value="creationModel.TeamInputString" rows="8" placeholder="Equipo Alfa&#10;Equipo Beta&#10;Equipo Gamma&#10;..." />
+                            <ValidationMessage For="@(() => creationModel.TeamInputString)" class="text-danger" />
+                            <div class="form-text">
+                                @if (creationModel.TournamentType == "Grupos")
+                                {
+                                    <span>Para Fase de Grupos, usa un múltiplo de 4 (8, 12, 16...).</span>
+                                }
+                                else
+                                {
+                                    <span>Para Eliminación, usa potencia de 2 (4, 8, 16...).</span>
+                                }
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger">@errorMessage</div>
+                        }
+
+                        <button type="submit" class="btn btn-primary w-100 btn-lg" disabled="@isSubmitting">
+                            @if (isSubmitting)
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true">Creando...</span>
+                                
+                                                        }
+                            else
+                            {
+                                <i class="bi bi-shuffle me-2"> Generar y Guardar Torneo</i>
+                               
+                                                        }
+                        </button>
+
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private TournamentCreationForm creationModel = new();
+    private string? errorMessage;
+    private bool isSubmitting = false;
+
+    /// <summary>
+    /// Modelo local para el formulario de EditForm
+    /// </summary>
+    public class TournamentCreationForm
+    {
+        [Required(ErrorMessage = "El nombre del torneo es obligatorio.")]
+        public string TournamentName { get; set; } = string.Empty;
+
+        public string TournamentType { get; set; } = "Grupos";
+
+        [Required(ErrorMessage = "Debes ingresar al menos 4 equipos.")]
+        [MinLength(20, ErrorMessage = "Debes ingresar al menos 4 equipos con nombres válidos.")] // Truco simple para validar
+        public string TeamInputString { get; set; } = string.Empty;
+    }
+
+    private async Task HandleCreateTournament()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+
+        // 1. Convertir el string de equipos a una lista
+        var teamNames = creationModel.TeamInputString
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.Trim())
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToList();
+
+        // 2. Crear el DTO para el servicio
+        var serviceModel = new TournamentCreationModel
+        {
+            TournamentName = creationModel.TournamentName,
+            TournamentType = creationModel.TournamentType,
+            TeamNames = teamNames
+        };
+
+        // 3. Llamar al servicio
+        var (success, error, tournamentId) = await TournamentService.CreateTournamentAsync(serviceModel);
+
+        if (success)
+        {
+            // 4. ¡Éxito! Redirigir a la nueva página para ver el torneo
+            NavigationManager.NavigateTo($"/ver-torneo/{tournamentId}");
+        }
+        else
+        {
+            // 5. Mostrar error
+            errorMessage = error;
+            isSubmitting = false;
+        }
+    }
+}
